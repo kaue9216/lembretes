@@ -72,6 +72,66 @@ def deletar_lembrete(lembrete_id):
     conn.close()
     print(f"[-] Lembrete {lembrete_id} deletado permanentemente.")
 
+def atualizar_lembrete(lembrete_id, novo_titulo, novo_texto):
+    """Atualiza o título e o texto de um lembrete já existente no banco de dados."""
+    # Abre a conexão com o banco
+    conn = conectar()
+    cursor = conn.cursor()
+
+    # Executa o comando UPDATE para alterar as colunas titulo e texto onde o ID corresponder
+    cursor.execute('''
+        UPDATE lembretes
+        SET titulo = ?, texto = ?
+        WHERE id = ?
+    ''', (novo_titulo, novo_texto, lembrete_id))
+
+    # Confirma a alteração e fecha a conexão
+    conn.commit()
+    conn.close()
+
+    # Imprime no terminal para facilitar os nossos testes locais
+    print(f"[*] Lembrete {lembrete_id} atualizado com sucesso!")
+
+def atualizar_status(lembrete_id):
+    """Alterna o status do lembrete entre 'ativo' e 'inativo'."""
+    # Abre a conexão com o banco
+    conn = conectar()
+    cursor = conn.cursor()
+
+    # PASSO 1: Lê o status atual daquele item específico
+    cursor.execute('''
+        SELECT status FROM lembretes
+        WHERE id = ?
+    ''', (lembrete_id,))
+
+    resultado = cursor.fetchone()
+
+    # Verifica se a linha realmente existe no banco
+    if resultado:
+        status_atual = resultado[0] # Pega o texto da coluna status
+
+        # PASSO 2: Inverte o status usando uma lógica condicional
+        if status_atual == 'ativo':
+            novo_status = 'inativo'
+        else:
+            novo_status = 'ativo'
+
+        # PASSO 3: Atualiza o banco com a palavra invertida
+        cursor.execute('''
+            UPDATE lembretes
+            SET status = ?
+            WHERE id = ?
+        ''', (novo_status, lembrete_id))
+
+        # Confirma a alteração
+        conn.commit()
+        print(f"[*] Status do lembrete {lembrete_id} alternado para '{novo_status}'!")
+    else:
+        print(f"[!] Lembrete com ID {lembrete_id} não encontrado no banco de dados.")
+
+    # Fecha a conexão
+    conn.close()
+
 # ==========================================
 #             MENU INTERATIVO
 # ==========================================

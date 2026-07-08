@@ -1,110 +1,159 @@
 import toga
 from toga.style.pack import COLUMN, ROW, Pack
-
-# Importando o arquivo do banco de dados que está na mesma pasta
 from . import database
 
 class Lembretes(toga.App):
     def startup(self):
-        # Garante que a tabela exista assim que o app abrir
+        # Garante que a tabela exista
         database.criar_tabela()
 
-        # Caixa principal que vai segurar toda a tela
-        self.main_box = toga.Box(style=Pack(direction=COLUMN, margin=10))
-
-        # Uma caixa específica para a lista (isso facilita limpar e redesenhar)
-        self.lista_box = toga.Box(style=Pack(direction=COLUMN, margin=5))
-
-        # --- SEÇÃO DE CRIAÇÃO ---
-        self.titulo_input = toga.TextInput(placeholder="Título do Lembrete")
-        self.texto_input = toga.TextInput(placeholder="Conteúdo do Lembrete")
-        btn_criar = toga.Button("Criar", on_press=self.criar_item)
-
-        caixa_criacao = toga.Box(style=Pack(direction=COLUMN, margin=10))
-        caixa_criacao.add(self.titulo_input)
-        caixa_criacao.add(self.texto_input)
-        caixa_criacao.add(btn_criar)
-
-        # Adiciona a lista e a área de criação na tela principal
-        self.main_box.add(self.lista_box)
-        self.main_box.add(caixa_criacao)
-
-        # Chama a função para ler o banco e desenhar os itens na tela
-        self.atualizar_lista()
-
-        # Renderiza a janela no sistema operacional
+        # Janela principal do aplicativo
         self.main_window = toga.MainWindow(title=self.formal_name)
-        self.main_window.content = self.main_box
+
+        # 1. Construímos todas as telas invisíveis na memória primeiro
+        self.construir_tela_principal()
+        self.construir_tela_criacao()
+        self.construir_tela_edicao()
+
+        # 2. Definimos qual tela aparece primeiro
+        self.mostrar_tela_principal(None)
         self.main_window.show()
 
+    # --- CONSTRUÇÃO DAS TELAS ---
+
+    def construir_tela_principal(self):
+        self.tela_principal = toga.Box(style=Pack(direction=COLUMN, margin=10))
+        self.lista_box = toga.Box(style=Pack(direction=COLUMN, margin=5))
+
+        btn_nova_tela = toga.Button(
+            "Criar Item",
+            on_press=self.mostrar_tela_criacao,
+            style=Pack(margin_bottom=10)
+        )
+
+        self.tela_principal.add(btn_nova_tela)
+        self.tela_principal.add(self.lista_box)
+
+    def construir_tela_criacao(self):
+        self.tela_criacao = toga.Box(style=Pack(direction=COLUMN, margin=10))
+
+        self.titulo_input_criacao = toga.TextInput(placeholder="Título do Lembrete")
+        self.texto_input_criacao = toga.TextInput(placeholder="Conteúdo do Lembrete")
+
+        btn_criar = toga.Button("Criar", on_press=self.acao_criar_item)
+        btn_voltar = toga.Button("Voltar", on_press=self.mostrar_tela_principal)
+
+        self.tela_criacao.add(self.titulo_input_criacao)
+        self.tela_criacao.add(self.texto_input_criacao)
+        self.tela_criacao.add(btn_criar)
+        self.tela_criacao.add(btn_voltar)
+
+    def construir_tela_edicao(self):
+        self.tela_edicao = toga.Box(style=Pack(direction=COLUMN, margin=10))
+
+        # Variáveis de estado para lembrar quem estamos editando
+        self.id_edicao_atual = None
+        self.status_edicao_atual = None
+
+        self.titulo_input_edicao = toga.TextInput(placeholder="Título do Lembrete")
+        self.texto_input_edicao = toga.TextInput(placeholder="Conteúdo do Lembrete")
+
+        self.btn_status_edicao = toga.Button("Alterar Status", on_press=self.acao_alternar_status_edicao, style=Pack(margin_bottom=5, margin_top=5))
+
+        # O novo botão de deletar agora mora aqui
+        btn_deletar = toga.Button("Deletar Lembrete", on_press=self.acao_deletar_edicao, style=Pack(margin_bottom=5))
+
+        # O botão "Voltar" aqui também funciona como "Salvar"
+        btn_voltar = toga.Button("Salvar e Voltar", on_press=self.acao_salvar_e_voltar_edicao)
+
+        self.tela_edicao.add(self.titulo_input_edicao)
+        self.tela_edicao.add(self.texto_input_edicao)
+        self.tela_edicao.add(self.btn_status_edicao)
+        self.tela_edicao.add(btn_deletar)
+        self.tela_edicao.add(btn_voltar)
+
+    # --- MOTORES DE NAVEGAÇÃO ---
+
+    def mostrar_tela_principal(self, widget):
+        """Atualiza a lista do DB e joga a tela principal na janela"""
+        self.atualizar_lista()
+        self.main_window.content = self.tela_principal
+
+    def mostrar_tela_criacao(self, widget):
+        """Limpa as caixas de texto e joga a tela de criação na janela"""
+        self.titulo_input_criacao.value = ""
+        self.texto_input_criacao.value = ""
+        self.main_window.content = self.tela_criacao
+
+    def mostrar_tela_edicao(self, l_id, l_titulo, l_texto, l_status):
+        """Puxa os dados do banco, preenche as caixas e mostra a tela de edição"""
+        def handler(widget):
+            # Guardamos o ID e o status na memória da classe
+            self.id_edicao_atual = l_id
+            self.status_edicao_atual = l_status
+
+            # Preenchemos as caixas de texto
+            self.titulo_input_edicao.value = l_titulo
+            self.texto_input_edicao.value = l_texto
+
+            self.btn_status_edicao.text = f"Status atual: {l_status} (clique para alternar)"
+
+            self.main_window.content = self.tela_edicao
+        return handler
+
+    # --- LÓGICA DE BANCO DE DADOS E LISTAGEM ---
+
     def atualizar_lista(self):
-        """Limpa a tela e busca os dados atualizados no SQLite"""
-        # Limpa os itens visuais atuais
         self.lista_box.clear()
 
-        # Lê todos os lembretes do banco de dados
-        # O banco retorna: id, titulo, texto, status, data_criacao
         lembretes_db = database.listar_lembretes()
 
         for lembrete in lembretes_db:
             l_id, l_titulo, l_texto, l_status, l_data = lembrete
 
-            # Cria uma linha horizontal para cada lembrete
             linha_item = toga.Box(style=Pack(direction=ROW, margin=5))
+            texto_exibicao = f"[{l_status}] {l_titulo}"
 
-            # Texto que aparece na tela
-            texto_exibicao = f"[{l_status}] {l_titulo}: {l_texto}"
-            info_label = toga.Label(texto_exibicao, style=Pack(margin_right=10))
-
-            # Cria os botões com as funções atreladas ao ID específico
-            btn_status = toga.Button(
-                "Ativar/Inativar",
-                on_press=self.gerar_handler_status(l_id, l_status),
-                style=Pack(margin_right=5)
-            )
-            btn_deletar = toga.Button(
-                "Deletar",
-                on_press=self.gerar_handler_deletar(l_id)
+            # Agora a linha principal é composta apenas por este botão
+            btn_editar = toga.Button(
+                texto_exibicao,
+                on_press=self.mostrar_tela_edicao(l_id, l_titulo, l_texto, l_status),
+                style=Pack(flex=1) # O botão agora se estica para preencher o espaço!
             )
 
-            # Adiciona o texto e os botões na linha
-            linha_item.add(info_label)
-            linha_item.add(btn_status)
-            linha_item.add(btn_deletar)
-
-            # Adiciona a linha na caixa de lista
+            linha_item.add(btn_editar)
             self.lista_box.add(linha_item)
 
-    def criar_item(self, widget):
-        """Pega o texto das caixas de entrada e salva no DB"""
-        titulo = self.titulo_input.value
-        texto = self.texto_input.value
-
+    def acao_criar_item(self, widget):
+        titulo = self.titulo_input_criacao.value
+        texto = self.texto_input_criacao.value
         if titulo and texto:
             database.criar_lembrete(titulo, texto)
-            # Limpa as caixas de texto após criar
-            self.titulo_input.value = ""
-            self.texto_input.value = ""
-            # Pede para a interface redesenhar a lista
-            self.atualizar_lista()
+            self.mostrar_tela_principal(None)
 
-    # --- FUNÇÕES GERADORAS (Os "cérebros" dos botões) ---
+    def acao_salvar_e_voltar_edicao(self, widget):
+        titulo = self.titulo_input_edicao.value
+        texto = self.texto_input_edicao.value
 
-    def gerar_handler_status(self, item_id, status_atual):
-        def handler(widget):
-            # Alterna a palavra do status
-            novo_status = "inativo" if status_atual == "ativo" else "ativo"
-            # Substitua 'atualizar_status' pelo nome exato que você usou no seu database.py
-            database.atualizar_status(item_id, novo_status)
-            self.atualizar_lista()
-        return handler
+        if titulo and texto and self.id_edicao_atual is not None:
+            database.atualizar_lembrete(self.id_edicao_atual, titulo, texto)
 
-    def gerar_handler_deletar(self, item_id):
-        def handler(widget):
-            # Substitua 'deletar_lembrete' pelo nome exato que você usou no seu database.py
-            database.deletar_lembrete(item_id)
-            self.atualizar_lista()
-        return handler
+        self.mostrar_tela_principal(None)
+
+    def acao_alternar_status_edicao(self, widget):
+        """Alterna o status do item sem sair da tela de edição"""
+        if self.id_edicao_atual is not None:
+            novo_status = "inativo" if self.status_edicao_atual == "ativo" else "ativo"
+            database.atualizar_status(self.id_edicao_atual, novo_status)
+            self.status_edicao_atual = novo_status
+            self.btn_status_edicao.text = f"Status atual: {novo_status} (clique para alternar)"
+
+    def acao_deletar_edicao(self, widget):
+        """Deleta o item que está aberto na tela de edição e volta para a tela principal"""
+        if self.id_edicao_atual is not None:
+            database.deletar_lembrete(self.id_edicao_atual)
+            # Como o item não existe mais, não precisamos salvar, apenas voltar
+            self.mostrar_tela_principal(None)
 
 def main():
     return Lembretes()
