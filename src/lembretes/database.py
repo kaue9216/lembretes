@@ -13,10 +13,11 @@ def criar_tabela():
     conn = conectar()
     cursor = conn.cursor()
 
-    # Criando os 4 campos solicitados: id, texto, status, data_criacao
+    # Adicionando o campo titulo na estrutura da tabela
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS lembretes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titulo TEXT NOT NULL,
             texto TEXT NOT NULL,
             status TEXT NOT NULL,
             data_criacao TIMESTAMP NOT NULL
@@ -30,7 +31,7 @@ def criar_tabela():
 #                  CRUD
 # ==========================================
 
-def criar_lembrete(texto):
+def criar_lembrete(titulo, texto):
     """Insere um novo lembrete no banco com status 'ativo'."""
     conn = conectar()
     cursor = conn.cursor()
@@ -39,9 +40,9 @@ def criar_lembrete(texto):
     data_atual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     cursor.execute('''
-        INSERT INTO lembretes (texto, status, data_criacao)
-        VALUES (?, ?, ?)
-    ''', (texto, 'ativo', data_atual))
+        INSERT INTO lembretes (titulo, texto, status, data_criacao)
+        VALUES (?, ?, ?, ?)
+    ''', (titulo, texto, 'ativo', data_atual))
 
     conn.commit()
     conn.close()
@@ -93,12 +94,15 @@ def menu_interativo():
 
         # OPÇÃO 1: CRIAR
         if opcao == '1':
+            titulo = input("Digite o título do seu lembrete: ")
             texto = input("Digite o texto do seu lembrete: ")
-            if texto.strip():
-                criar_lembrete(texto)
-                print(f"[+] Lembrete '{texto}' salvo com sucesso!")
+
+            # Valida se os campos não estão em branco
+            if titulo.strip() and texto.strip():
+                criar_lembrete(titulo, texto)
+                print(f"[+] Lembrete '{titulo}' salvo com sucesso!")
             else:
-                print("[!] O texto não pode estar vazio.")
+                print("[!] O título e o texto não podem estar vazios.")
 
         # OPÇÃO 2: DELETAR
         elif opcao == '2':
@@ -109,7 +113,8 @@ def menu_interativo():
             else:
                 print("\n--- Lembretes Existentes ---")
                 for item in lembretes_atuais:
-                    print(f"ID: {item[0]} | Texto: '{item[1]}' | Status: {item[2]} | Data: {item[3]}")
+                    # Agora o item[1] é o titulo, item[2] é o texto, e assim por diante
+                    print(f"ID: {item[0]} | Título: '{item[1]}' | Texto: '{item[2]}' | Status: {item[3]} | Data: {item[4]}")
 
                 try:
                     id_alvo = int(input("\nDigite o ID do lembrete que deseja deletar: "))
@@ -126,7 +131,7 @@ def menu_interativo():
                 print("Nenhum lembrete encontrado.")
             else:
                 for item in lembretes_atuais:
-                    print(f"ID: {item[0]} | Texto: '{item[1]}' | Status: {item[2]} | Data: {item[3]}")
+                    print(f"ID: {item[0]} | Título: '{item[1]}' | Texto: '{item[2]}' | Status: {item[3]} | Data: {item[4]}")
 
         # OPÇÃO 4: FECHAR
         elif opcao == '4':
